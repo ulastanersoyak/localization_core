@@ -15,6 +15,7 @@
 # Needs: Unreal Engine 5.2 ($UE_ROOT, default ~/UnrealEngine/5.2), a "ros2"
 # distrobox with ROS 2 Jazzy ($LOCSIM_ROS_BOX), git, cmake, wget, unzip.
 set -euo pipefail
+case ${1:-} in -h|--help) awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; exit 0 ;; esac  # --help: the comment above
 
 here=$(cd "$(dirname "$0")" && pwd)
 core=$(cd "$here/.." && pwd)

@@ -12,6 +12,7 @@
 #                                  (arrow keys / W A S D, Page Up / Page Down)
 #   airsim/run.sh --map Field|Antwerp --settings FILE   anything else
 #
+#   --help                         this text
 #   --offscreen                    no window
 #   --speed M                      keyboard flying speed in drone mode, m/s (3)
 #   --rain I --snow I --fog I --dust I --leaves I (0..1), --wind S[@FROM_DEG]
@@ -40,6 +41,7 @@ launch_args=()
 keyboard=default  # drone mode's keyboard flying: on unless a mode or --settings says otherwise
 while [[ $# -gt 0 ]]; do
   case $1 in
+    -h|--help) awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; exit 0 ;;
     drone) map=Antwerp; settings=$here/settings/antwerp_drone.json; keyboard=on; shift ;;
     free) map=Antwerp; settings=$here/settings/antwerp_free.json; launch_args+=(vehicle:=false); keyboard=off; shift ;;
     --map) map=$2; shift 2 ;;
@@ -49,7 +51,7 @@ while [[ $# -gt 0 ]]; do
     --speed) unreal_args+=("-DroneKeyboardSpeed=$2"); shift 2 ;;
     --rain|--snow|--fog|--dust|--leaves|--wind) launch_args+=("${1#--}:=$2"); shift 2 ;;
     *:=*) launch_args+=("$1"); shift ;;
-    *) echo "unknown option $1 (see the top of $0)" >&2; exit 2 ;;
+    *) echo "unknown option $1 (see $0 --help)" >&2; exit 2 ;;
   esac
 done
 [[ $keyboard == off ]] || unreal_args+=(-DroneKeyboard)
