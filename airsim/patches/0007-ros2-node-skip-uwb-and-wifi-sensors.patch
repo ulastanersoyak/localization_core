@@ -1,0 +1,15 @@
+diff --git a/ros2/src/airsim_ros_pkgs/src/airsim_ros_wrapper.cpp b/ros2/src/airsim_ros_pkgs/src/airsim_ros_wrapper.cpp
+--- a/ros2/src/airsim_ros_pkgs/src/airsim_ros_wrapper.cpp
++++ b/ros2/src/airsim_ros_pkgs/src/airsim_ros_wrapper.cpp
+@@ -379,6 +379,11 @@
+                     echo_cnt += 1;
+                     break;
+                 }
++                case SensorBase::SensorType::MarlocUwb:
++                case SensorBase::SensorType::Wifi:
++                    // Not published: they run in Unreal (the UWB sensor
++                    // draws its paths there) and are read over the API.
++                    break;
+                 default: {
+                     throw std::invalid_argument("Unexpected sensor type");
+                 }

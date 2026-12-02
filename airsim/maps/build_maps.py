@@ -78,6 +78,13 @@ def add_pole():
         actor.set_actor_label(label)
         actor.set_actor_scale3d(unreal.Vector(*scale))
         actor.static_mesh_component.set_collision_profile_name("NoCollision")
+    # Cosys-AirSim's UWB beacon in the anchor, for its UWB sensor (on the
+    # drone in drone_localization's --uwb-rays runs). No collision: the sensor
+    # finds it by its reception sphere (patches/0006), and it must not block
+    # the camera or line of sight checks.
+    beacon = actors.spawn_actor_from_class(unreal.UWBBeacon, unreal.Vector(0, 2400, 312), unreal.Rotator(0, 0, 0))
+    beacon.set_actor_label("uwb_anchor")
+    beacon.get_component_by_class(unreal.StaticMeshComponent).set_collision_profile_name("NoCollision")
 
 
 def save(path):

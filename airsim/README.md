@@ -70,7 +70,7 @@ airsim/.venv/bin/evo_traj bag2 RUN_DIR /pole/fused --ref /tf:enu.drone --plot
 | `weather.py` | rain, snow, fog, dust, wind through AirSim's API |
 | `settings/` | AirSim settings: `antwerp_drone`, `antwerp_free`, `positioning_*`, `pole_*` (the pole camera) |
 | `maps/build_maps.py` | generates `/Game/Maps/Field` and `/Game/Maps/Antwerp` |
-| `patches/` | our fixes to Cosys-AirSim: building with Unreal 5.2's toolchain, the ROS node's frame conversions, camera poses and the external camera's gimbal, skipping the empty images AirSim sometimes returns (the node crashed on them), and not running the drone state timer twice at once (the node crashed with fastcdr's "string contains null characters") |
+| `patches/` | our fixes to Cosys-AirSim: building with Unreal 5.2's toolchain, the ROS node's frame conversions, camera poses and the external camera's gimbal, skipping the empty images AirSim sometimes returns (the node crashed on them), not running the drone state timer twice at once (the node crashed with fastcdr's "string contains null characters"), the UWB sensor (`MarlocUwb`): a reception sphere so its rays find the beacon, the paths that reach it drawn (on the game thread: drawing from the physics thread crashed Unreal) and the vehicle not blocking its own rays, the ROS node skipping UWB and Wi-Fi sensors instead of throwing "Unexpected sensor type", and the cameras leaving out debug drawing (lines and points show in the Unreal window, not in the images) |
 | `unreal/` | the Unreal project; `Plugins/AirSim` links into the submodule; `Source/LocalizationSim/DroneKeyboard` flies the drone with W A S D in its window (`-DroneKeyboard`) |
 
 Also in localization_core: `sim/src/ros_sim.hpp` (tf2 lookups and pose

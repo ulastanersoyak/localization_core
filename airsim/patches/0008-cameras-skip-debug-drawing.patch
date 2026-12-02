@@ -1,0 +1,30 @@
+diff --git a/Unreal/Plugins/AirSim/Source/PIPCamera.cpp b/Unreal/Plugins/AirSim/Source/PIPCamera.cpp
+index 2fd5c3e..0060911 100644
+--- a/Unreal/Plugins/AirSim/Source/PIPCamera.cpp
++++ b/Unreal/Plugins/AirSim/Source/PIPCamera.cpp
+@@ -4,6 +4,7 @@
+ #include "Camera/CameraComponent.h"
+ #include "Engine/TextureRenderTarget2D.h"
+ #include "Engine/World.h"
++#include "Components/LineBatchComponent.h"
+ #include "ImageUtils.h"
+ #include "Annotation/AnnotationComponent.h"
+ #include "Annotation/ObjectAnnotator.h"
+@@ -179,6 +180,17 @@ void APIPCamera::BeginPlay()
+             captures_[image_type]->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
+         }      
+         render_targets_[image_type] = NewObject<UTextureRenderTarget2D>();
++
++        // localization_core airsim/patches/0008: debug drawing (simPlotLineList,
++        // the UWB sensor's paths) shows in the Unreal window but not in the
++        // camera images, where a detector would see it. The world draws it
++        // through its line batchers, so the captures skip those.
++        UWorld* world = GetWorld();
++        for (ULineBatchComponent* batcher : { world->LineBatcher.Get(), world->PersistentLineBatcher.Get(), world->ForegroundLineBatcher.Get() }) {
++            if (batcher) {
++                captures_[image_type]->HideComponent(batcher);
++            }
++        }
+     }
+ 
+     //We set all cameras to start as nodisplay

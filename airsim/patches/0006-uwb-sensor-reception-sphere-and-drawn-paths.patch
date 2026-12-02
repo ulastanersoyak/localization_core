@@ -1,0 +1,93 @@
+diff --git a/Unreal/Plugins/AirSim/Source/UnrealSensors/UnrealMarLocUwbSensor.cpp b/Unreal/Plugins/AirSim/Source/UnrealSensors/UnrealMarLocUwbSensor.cpp
+index 7f49f15..5503cbb 100644
+--- a/Unreal/Plugins/AirSim/Source/UnrealSensors/UnrealMarLocUwbSensor.cpp
++++ b/Unreal/Plugins/AirSim/Source/UnrealSensors/UnrealMarLocUwbSensor.cpp
+@@ -19,6 +19,8 @@
+ 
+ using std::fill_n;
+ std::mutex mtx;
++// The ray being traced: where each of its segments starts (patch 0006).
++static TArray<FVector> uwb_path;
+ // ctor
+ UnrealMarLocUwbSensor::UnrealMarLocUwbSensor(const AirSimSettings::MarLocUwbSetting& setting, AActor* actor, const NedTransform* ned_transform)
+ 	: MarLocUwbSimple(setting), actor_(actor), ned_transform_(ned_transform), saved_clockspeed_(1), sensor_params_(getParams()), external_(getParams().external)
+@@ -57,9 +59,14 @@ void UnrealMarLocUwbSensor::updatePose(const msr::airlib::Pose& sensor_pose, con
+ 		else {
+ 			sensor_position = ned_transform_->fromLocalNed(sensor_reference_frame_.position);
+ 		}
+-		UAirBlueprintLib::DrawPoint(actor_->GetWorld(), sensor_position, 5, FColor::Black, false, 0.3);
+ 		FVector sensor_direction = Vector3rToFVector(VectorMath::rotateVector(VectorMath::front(), sensor_reference_frame_.orientation, 1));
+-		UAirBlueprintLib::DrawCoordinateSystem(actor_->GetWorld(), sensor_position, sensor_direction.Rotation(), 25, false, 0.3, 10);
++		// Drawn on the game thread: the sensor runs on AirSim's physics
++		// thread, and Unreal crashes when that one draws (patch 0006).
++		UWorld* world = actor_->GetWorld();
++		UAirBlueprintLib::RunCommandOnGameThread([world, sensor_position, sensor_direction]() {
++			UAirBlueprintLib::DrawPoint(world, sensor_position, 5, FColor::Black, false, 0.3);
++			UAirBlueprintLib::DrawCoordinateSystem(world, sensor_position, sensor_direction.Rotation(), 25, false, 0.3, 10);
++		}, false);
+ 	}
+ }
+ 
+@@ -184,12 +191,62 @@ int UnrealMarLocUwbSensor::traceDirection(FVector trace_start_position, FVector
+ 
+ 	FVector startPos = this->ned_transform_->getGlobalOffset();
+ 
++	// localization_core airsim/patches/0006: the vehicle does not block its
++	// own rays, a ray reaches a beacon when it passes close enough to it,
++	// and with DrawSensor the paths that reach one are drawn.
++	ignore_actors_.Add(actor_);
++	if (traceRayCurrentbounces == 0) {
++		uwb_path.Reset();
++	}
++	uwb_path.Add(trace_start_position);
++
++	// A ray reaches a beacon when a segment passes within the beacon's
++	// reception sphere, whose radius grows with the distance travelled like
++	// the gap between neighbouring rays does (a tiny beacon would be missed
++	// between them, a big one counted twice). Its path is drawn green when
++	// direct, yellow after one reflection, red after more.
++	auto reachesBeacon = [&](const FVector& a, const FVector& b, float distance_before_m, float bounces) {
++		const float ray_gap = FMath::Sqrt(2 * PI * (1 - FMath::Cos(FMath::DegreesToRadians(sensor_params_.sensor_opening_angle) / 2))
++										  / FMath::Max(sensor_params_.number_of_traces, 1));
++		for (const auto& beacon : beacon_poses) {
++			const FVector c = FVector(beacon.position.x(), beacon.position.y(), beacon.position.z()) + startPos;
++			const FVector ab = b - a;
++			const float t = FMath::Clamp(FVector::DotProduct(c - a, ab) / FMath::Max(ab.SizeSquared(), 1.0f), 0.0f, 1.0f);
++			const FVector closest = a + t * ab;
++			const float path_m = distance_before_m + FVector::Distance(a, closest) / 100;
++			if (FVector::Distance(closest, c) > ray_gap * path_m * 100 / FMath::Sqrt(3.0f)) {
++				continue;
++			}
++			if (sensor_params_.draw_sensor) {
++				const FColor color = bounces == 0 ? FColor::Green : (bounces == 1 ? FColor::Yellow : FColor::Red);
++				const float lifetime = 1.0f / FMath::Max((float)sensor_params_.update_frequency, 0.1f);
++				TArray<FVector> path = uwb_path;
++				path.Add(c);
++				// On the game thread, like the sensor drawing in updatePose.
++				UWorld* world = actor_->GetWorld();
++				UAirBlueprintLib::RunCommandOnGameThread([world, path, color, lifetime]() {
++					for (int32 i = 0; i + 1 < path.Num(); ++i) {
++						UAirBlueprintLib::DrawLine(world, path[i], path[i + 1], color, false, lifetime, 0, 3);
++					}
++				}, false);
++			}
++			return true;
++		}
++		return false;
++	};
++
+ 	if (traceRayCurrentDistance < traceRayMaxDistance) {
+ 		if (traceRayCurrentbounces < traceRayMaxBounces) {
+ 			if (traceRayCurrentSignalStrength > traceRayMinSignalStrength) {
+ 				trace_hit_result = FHitResult(ForceInit);
+ 				trace_hit = UAirBlueprintLib::GetObstacleAdv(actor_, trace_start_position, trace_end_position, trace_hit_result, ignore_actors_, ECC_Visibility, true, true);
+ 
++				// The beacon receives the ray: it goes no further.
++				const FVector segment_end = trace_hit ? FVector(trace_hit_result.ImpactPoint) : trace_end_position;
++				if (reachesBeacon(trace_start_position, segment_end, traceRayCurrentDistance, traceRayCurrentbounces)) {
++					return 1;
++				}
++
+ 				// Stop if nothing was hit to reflect off
+ 				if (!trace_hit) {
+ 					if (drawDebug) {
